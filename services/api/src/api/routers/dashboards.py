@@ -49,8 +49,8 @@ async def admin_dashboard(
     total_units = sum(p.units for p in properties)
     occupied = len(tenants)
     billed = sum(p.amount for p in payments if p.period == month)
-    collected = sum(p.amount for p in payments if p.period == month and p.status == "paid")
-    outstanding = sum(p.amount for p in payments if p.status != "paid")
+    collected = sum(p.amount_paid for p in payments if p.period == month)
+    outstanding = sum(max(0, p.amount - p.amount_paid) for p in payments)
     overdue_count = sum(1 for p in payments if _is_overdue(p, today))
     open_wos = sum(1 for w in work_orders if w.status in _OPEN_WO)
     spend_ytd = sum(
@@ -91,7 +91,7 @@ async def manager_dashboard(
     work_orders = (await session.execute(select(WorkOrder))).scalars().all()
 
     due_this_month = sum(p.amount for p, _t, _pr in rows if p.period == month)
-    collected_this_month = sum(p.amount for p, _t, _pr in rows if p.period == month and p.status == "paid")
+    collected_this_month = sum(p.amount_paid for p, _t, _pr in rows if p.period == month)
 
     by_tenant: dict[int, dict] = defaultdict(
         lambda: {"amount": 0.0, "months": 0, "tenant": None, "prop": None}
@@ -99,7 +99,7 @@ async def manager_dashboard(
     for p, t, pr in rows:
         if _is_overdue(p, today):
             agg = by_tenant[t.id]
-            agg["amount"] += p.amount
+            agg["amount"] += max(0, p.amount - p.amount_paid)
             agg["months"] += 1
             agg["tenant"] = t
             agg["prop"] = pr

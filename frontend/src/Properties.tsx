@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import api from './api';
+import { useAuthStore } from './authStore';
 
 interface Property {
   id: number;
@@ -9,6 +10,8 @@ interface Property {
 }
 
 export default function Properties() {
+  const canManageProperties = useAuthStore((s) => s.hasPermission('manage_properties'));
+  const isAdmin = useAuthStore((s) => s.hasPermission('admin'));
   const [showAddForm, setShowAddForm] = useState(false);
   const [properties, setProperties] = useState<Property[]>([]);
   const [loading, setLoading] = useState(true);
@@ -19,9 +22,8 @@ export default function Properties() {
   const [toast, setToast] = useState(''); 
 
   const fetchProperties = () => {
-    const token = localStorage.getItem('token');
     return api
-      .get('/properties/', { headers: { Authorization: `Bearer ${token}` } })
+      .get('/properties/')
       .then((response) => setProperties(response.data))
       .catch((err) => console.error('Failed to fetch properties:', err))
       .finally(() => setLoading(false));
@@ -34,13 +36,10 @@ export default function Properties() {
   const handleAddProperty = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      const token = localStorage.getItem('token');
       await api.post('/properties/', {
         address: newAddress,
         description: newDescription,
         units: parseInt(newUnits)
-      }, {
-        headers: { Authorization: `Bearer ${token}` }
       });
 
       setToast('Property successfully added to portfolio!');
@@ -64,10 +63,7 @@ export default function Properties() {
     }
 
     try {
-      const token = localStorage.getItem('token');
-      await api.delete(`/properties/${id}`, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
+      await api.delete(`/properties/${id}`);
       
       setToast(`${address} has been removed from your portfolio.`);
       fetchProperties(); // Refresh the grid
@@ -90,15 +86,17 @@ export default function Properties() {
           <h1 className="text-2xl sm:text-3xl font-bold text-slate-900">Property Portfolio</h1>
           <p className="text-slate-500 mt-1">Manage your buildings and operational assets.</p>
         </div>
-        <button
-          onClick={() => setShowAddForm(!showAddForm)}
-          className="bg-blue-600 text-white px-5 py-2.5 rounded-xl font-semibold hover:bg-blue-700 transition shadow-sm shrink-0"
-        >
-          {showAddForm ? 'Cancel' : '+ Add New Property'}
-        </button>
+        {canManageProperties && (
+          <button
+            onClick={() => setShowAddForm(!showAddForm)}
+            className="bg-blue-600 text-white px-5 py-2.5 rounded-xl font-semibold hover:bg-blue-700 transition shadow-sm shrink-0"
+          >
+            {showAddForm ? 'Cancel' : '+ Add New Property'}
+          </button>
+        )}
       </div>
 
-      {showAddForm && (
+      {showAddForm && canManageProperties && (
         <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-100 mb-8 animate-fade-in-down">
           <h2 className="text-xl font-bold text-slate-800 mb-4">Register New Asset</h2>
           <form onSubmit={handleAddProperty} className="grid grid-cols-1 md:grid-cols-4 gap-4">
@@ -136,8 +134,7 @@ export default function Properties() {
               <div className="flex justify-between items-start mb-4">
                 <div className="w-12 h-12 bg-blue-50 rounded-xl flex items-center justify-center text-blue-600 text-xl group-hover:scale-110 transition-transform">🏢</div>
                 
-                {/* NEW: Delete Button */}
-                <button 
+                {isAdmin && <button
                   onClick={() => handleDeleteProperty(prop.id, prop.address)}
                   className="text-slate-300 hover:text-red-500 transition-colors"
                   title="Delete Property"
@@ -145,7 +142,7 @@ export default function Properties() {
                   <svg xmlns="http://www.w3.org/w/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
                   </svg>
-                </button>
+                </button>}
               </div>
               
               <h3 className="text-xl font-bold text-slate-900 mb-1">{prop.address}</h3>

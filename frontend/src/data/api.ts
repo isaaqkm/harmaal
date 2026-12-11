@@ -2,8 +2,10 @@
 import api from '../api';
 import type {
   AdminDashboard,
+  AuditEvent,
   Charge,
   ChargeRow,
+  Checkout,
   Expense,
   ManagerDashboard,
   MaintenanceDashboard,
@@ -24,11 +26,30 @@ export const getMaintenanceDashboard = () =>
 export const getCharges = (params?: { status?: string; period?: string }) =>
   api.get<ChargeRow[]>('/rent/charges', { params }).then((r) => r.data);
 export const getOverdue = () => api.get<ChargeRow[]>('/rent/overdue').then((r) => r.data);
+export const createCharge = (body: {
+  tenant_id: number;
+  amount: number;
+  period: string;
+  due_date: string;
+  charge_type: 'rent' | 'prorated_rent' | 'deposit' | 'late_fee' | 'adjustment';
+  description: string;
+}) => api.post<ChargeRow>('/rent/charges', body).then((r) => r.data);
 export const recordPayment = (chargeId: number, method = 'cash') =>
   api.post<Charge>(`/charges/${chargeId}/pay`, { method }).then((r) => r.data);
 export const setDeposited = (chargeId: number, deposited: boolean) =>
   api.patch<Charge>(`/charges/${chargeId}/deposit`, { deposited }).then((r) => r.data);
 export const getMyCharges = () => api.get<Charge[]>('/tenants/me/charges').then((r) => r.data);
+export const getPaymentAvailability = () =>
+  api.get<{ available: boolean }>('/payments/waafipay/availability').then((r) => r.data);
+export const startChargeCheckout = (chargeId: number) =>
+  api.post<Checkout>(`/tenants/me/charges/${chargeId}/checkout`).then((r) => r.data);
+export const releaseCheckout = (chargeId: number) =>
+  api
+    .post<{ charge_id: number; released_attempts: number }>(
+      `/payments/waafipay/charges/${chargeId}/release`,
+      { confirmed_unpaid: true },
+    )
+    .then((r) => r.data);
 
 // --- Finance (manager monthly rollups + expenses) ---
 export const getMonthlyFinancials = (months = 6) =>
@@ -128,6 +149,8 @@ export const createUser = (body: {
   display_name?: string;
   phone?: string;
 }) => api.post<{ user: AdminUserRow; generated_otp: string }>('/auth/users', body).then((r) => r.data);
+export const getAuditEvents = (limit = 100) =>
+  api.get<AuditEvent[]>('/auth/audit', { params: { limit } }).then((r) => r.data);
 
 // --- maintenance staff (manager-accessible, for assignment dropdowns) ---
 export interface MaintenanceStaff {

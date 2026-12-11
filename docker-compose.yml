@@ -20,6 +20,17 @@ services:
 
   # 2. FastAPI backend (async). Build context is the repo root so the image can
   #    copy both services/api and the shared/ migrations tree.
+  migrate:
+    build:
+      context: .
+      dockerfile: services/api/Dockerfile
+    command: ["alembic", "-c", "/shared/migrations/alembic.ini", "upgrade", "head"]
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: ${MANAGED_DATABASE_URL:-postgresql+asyncpg://${POSTGRES_USER:-harmaal_admin}:${POSTGRES_PASSWORD:-supersecretpassword}@db:5432/${POSTGRES_DB:-harmaal_erp}}
+
   backend:
     build:
       context: .
@@ -27,13 +38,14 @@ services:
     container_name: harmaal_backend
     restart: unless-stopped
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     depends_on:
-      db:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     environment:
-      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-harmaal_admin}:${POSTGRES_PASSWORD:-supersecretpassword}@db:5432/${POSTGRES_DB:-harmaal_erp}
+      DATABASE_URL: ${MANAGED_DATABASE_URL:-postgresql+asyncpg://${POSTGRES_USER:-harmaal_admin}:${POSTGRES_PASSWORD:-supersecretpassword}@db:5432/${POSTGRES_DB:-harmaal_erp}}
       ENVIRONMENT: ${ENVIRONMENT:-development}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:5173}
       # First-boot demo data (staff/tenant logins + business data) when the DB is
       # empty. Default on for local dev; set false to boot with only the root admin.
       SEED_DEMO_DATA: ${SEED_DEMO_DATA:-true}
@@ -42,12 +54,63 @@ services:
       TOTP_ISSUER: ${TOTP_ISSUER:-Harmaal}
       ROOT_EMAIL: ${ROOT_EMAIL:-admin@harmaal.local}
       ROOT_PASSWORD: ${ROOT_PASSWORD:-changeme}
-      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}
+      WEB_CONCURRENCY: ${WEB_CONCURRENCY:-2}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM_EMAIL: ${SMTP_FROM_EMAIL:-}
+      SMTP_STARTTLS: ${SMTP_STARTTLS:-true}
+      SMTP_SSL: ${SMTP_SSL:-false}
+      WAAFIPAY_ENABLED: ${WAAFIPAY_ENABLED:-false}
+      WAAFIPAY_MERCHANT_UID: ${WAAFIPAY_MERCHANT_UID:-}
+      WAAFIPAY_STORE_ID: ${WAAFIPAY_STORE_ID:-}
+      WAAFIPAY_HPP_KEY: ${WAAFIPAY_HPP_KEY:-}
+      WAAFIPAY_WEBHOOK_SECRET: ${WAAFIPAY_WEBHOOK_SECRET:-}
+      WAAFIPAY_PUBLIC_URL: ${WAAFIPAY_PUBLIC_URL:-}
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8000/health"]
       interval: 10s
       timeout: 5s
       retries: 5
+
+  # 3. React frontend served by nginx
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-/api}
+    container_name: harmaal_frontend
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5173:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  # 4. Billing and email outbox worker. The API container owns migrations;
+  #    this worker starts only after the API health check succeeds.
+  scheduler:
+    build:
+      context: .
+      dockerfile: services/api/Dockerfile
+    container_name: harmaal_scheduler
+    restart: unless-stopped
+    command: ["python", "-m", "api.jobs.scheduler"]
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: ${MANAGED_DATABASE_URL:-postgresql+asyncpg://${POSTGRES_USER:-harmaal_admin}:${POSTGRES_PASSWORD:-supersecretpassword}@db:5432/${POSTGRES_DB:-harmaal_erp}}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM_EMAIL: ${SMTP_FROM_EMAIL:-}
+      SMTP_STARTTLS: ${SMTP_STARTTLS:-true}
+      SMTP_SSL: ${SMTP_SSL:-false}
 
 volumes:
   postgres_data:

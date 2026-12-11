@@ -16,10 +16,8 @@ export interface AuthUser {
 }
 
 interface AuthState {
-  token: string | null;
   user: AuthUser | null;
-  setSession: (token: string, user: AuthUser) => void;
-  setToken: (token: string | null) => void; // kept for backward-compat (logout)
+  setSession: (user: AuthUser) => void;
   clearSession: () => void;
   isAuthenticated: () => boolean;
   hasPermission: (perm: string) => boolean;
@@ -35,41 +33,19 @@ function readUser(): AuthUser | null {
 }
 
 export const useAuthStore = create<AuthState>((set, get) => ({
-  token: localStorage.getItem('token'),
   user: readUser(),
 
-  setSession: (token, user) => {
-    localStorage.setItem('token', token);
+  setSession: (user) => {
     localStorage.setItem('user', JSON.stringify(user));
-    set({ token, user });
-  },
-
-  setToken: (token) => {
-    if (token) {
-      localStorage.setItem('token', token);
-    } else {
-      localStorage.removeItem('token');
-      localStorage.removeItem('user');
-    }
-    set({ token, user: token ? get().user : null });
+    set({ user });
   },
 
   clearSession: () => {
-    localStorage.removeItem('token');
     localStorage.removeItem('user');
-    set({ token: null, user: null });
+    set({ user: null });
   },
 
-  isAuthenticated: () => {
-    const token = get().token;
-    if (!token) return false;
-    try {
-      const payload = JSON.parse(atob(token.split('.')[1]));
-      return payload.exp * 1000 > Date.now();
-    } catch {
-      return false;
-    }
-  },
+  isAuthenticated: () => get().user?.is_active ?? false,
 
   hasPermission: (perm) => get().user?.permissions?.includes(perm) ?? false,
 }));

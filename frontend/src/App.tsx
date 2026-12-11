@@ -20,6 +20,8 @@ import Employees from './Employees';
 import TenantPortal from './TenantPortal';
 import TenantPayments from './TenantPayments';
 import TenantMaintenance from './TenantMaintenance';
+import PasswordResetPage from './PasswordResetPage';
+import AuditLog from './AuditLog';
 
 // Lazy-loaded so recharts (~100kb) only ships when a view_business user opens it.
 const Analytics = lazy(() => import('./analytics'));
@@ -33,17 +35,19 @@ export default function App() {
         <Route path="/register" element={<Register />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/tenant-login" element={<LoginPage tenant />} />
+        <Route path="/forgot-password" element={<PasswordResetPage />} />
+        <Route path="/reset-password" element={<PasswordResetPage />} />
         <Route path="/change-password" element={<ChangePassword />} />
 
         {/* Dashboard (role-dispatched: owner / manager / maintenance) */}
         <Route path="/dashboard" element={<PrivateRoute><Layout><Dashboard /></Layout></PrivateRoute>} />
 
-        {/* Properties (manage_properties) */}
-        <Route path="/properties" element={<PrivateRoute permission="manage_properties"><Layout><Properties /></Layout></PrivateRoute>} />
-        <Route path="/properties/:id" element={<PrivateRoute permission="manage_properties"><Layout><PropertyDetail /></Layout></PrivateRoute>} />
+        {/* Properties (view_properties; write actions additionally require manage_properties/manage_tenants) */}
+        <Route path="/properties" element={<PrivateRoute permission="view_properties"><Layout><Properties /></Layout></PrivateRoute>} />
+        <Route path="/properties/:id" element={<PrivateRoute permission="view_properties"><Layout><PropertyDetail /></Layout></PrivateRoute>} />
 
-        {/* Financials / rent roll (manage_tenants) */}
-        <Route path="/financials" element={<PrivateRoute permission="manage_tenants"><Layout><Financials /></Layout></PrivateRoute>} />
+        {/* Financials / rent roll (view_tenants; write actions additionally require manage_tenants) */}
+        <Route path="/financials" element={<PrivateRoute permission="view_tenants"><Layout><Financials /></Layout></PrivateRoute>} />
 
         {/* Analytics / business intelligence (view_business: admin, manager, owner) */}
         <Route
@@ -68,6 +72,7 @@ export default function App() {
 
         {/* People / IAM (admin) */}
         <Route path="/people" element={<PrivateRoute permission="admin"><Layout><People /></Layout></PrivateRoute>} />
+        <Route path="/audit" element={<PrivateRoute permission="admin"><Layout><AuditLog /></Layout></PrivateRoute>} />
 
         {/* Tenant portal */}
         <Route path="/portal" element={<PrivateRoute><Layout><TenantPortal /></Layout></PrivateRoute>} />

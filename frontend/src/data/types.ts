@@ -45,26 +45,38 @@ export interface ChargeRow {
   property_id?: number | null;
   property_address?: string | null;
   amount: number;
+  amount_paid: number;
   period: string;
   due_date: string;
+  charge_type: string;
+  description?: string | null;
   paid_date?: string | null;
   status: string;
   method?: string | null;
   deposited: boolean;
   deposited_date?: string | null;
+  checkout_pending: boolean;
 }
 
 export interface Charge {
   id: number;
   amount: number;
+  amount_paid: number;
   period: string;
   due_date: string;
+  charge_type: string;
+  description?: string | null;
   paid_date?: string | null;
   status: string;
   method?: string | null;
   deposited?: boolean;
   deposited_date?: string | null;
   tenant_id: number;
+}
+
+export interface Checkout {
+  checkout_url: string;
+  status: string;
 }
 
 export interface MonthlyFinancials {
@@ -91,6 +103,15 @@ export interface Expense {
   paid_in_cash: boolean;
   property_id?: number | null;
   property_address?: string | null;
+}
+
+export interface AuditEvent {
+  id: number;
+  actor_user_id: number | null;
+  action: string;
+  entity_type: string;
+  entity_id: string;
+  created_at: string;
 }
 
 export const EXPENSE_CATEGORIES = [

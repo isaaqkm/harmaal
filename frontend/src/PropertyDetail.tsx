@@ -6,8 +6,10 @@ import type { Property, Tenant } from './data/types';
 import { Card, EmptyState, Loading, PageHeader, TableScroll } from './components/ui';
 import { money } from './format';
 import { useT } from './i18n';
+import { useAuthStore } from './authStore';
 
 export default function PropertyDetail() {
+  const canManageTenants = useAuthStore((s) => s.hasPermission('manage_tenants'));
   const t = useT();
   const { id } = useParams<{ id: string }>();
   const propId = Number(id);
@@ -64,12 +66,14 @@ export default function PropertyDetail() {
             >
               {t('property.rentRoll')}
             </Link>
-            <button
-              onClick={() => setShowModal(true)}
-              className="bg-blue-600 text-white font-bold px-5 py-2.5 rounded-xl hover:bg-blue-700 transition"
-            >
-              {t('property.registerTenant')}
-            </button>
+            {canManageTenants && (
+              <button
+                onClick={() => setShowModal(true)}
+                className="bg-blue-600 text-white font-bold px-5 py-2.5 rounded-xl hover:bg-blue-700 transition"
+              >
+                {t('property.registerTenant')}
+              </button>
+            )}
           </div>
         }
       />
@@ -86,7 +90,7 @@ export default function PropertyDetail() {
                 <th className="px-5 py-3 font-semibold">{t('property.colUnit')}</th>
                 <th className="px-5 py-3 font-semibold">{t('property.colRent')}</th>
                 <th className="px-5 py-3 font-semibold">{t('property.colLease')}</th>
-                <th className="px-5 py-3 font-semibold text-right">{t('common.actions')}</th>
+                {canManageTenants && <th className="px-5 py-3 font-semibold text-right">{t('common.actions')}</th>}
               </tr>
             </thead>
             <tbody>
@@ -102,14 +106,16 @@ export default function PropertyDetail() {
                   <td className="px-5 py-3 text-slate-500">
                     {row.lease_start_date} → {row.lease_end_date}
                   </td>
-                  <td className="px-5 py-3 text-right">
-                    <button
-                      onClick={() => removeTenant(row.id)}
-                      className="text-slate-400 hover:text-red-600 text-sm font-semibold"
-                    >
-                      {t('common.remove')}
-                    </button>
-                  </td>
+                  {canManageTenants && (
+                    <td className="px-5 py-3 text-right">
+                      <button
+                        onClick={() => removeTenant(row.id)}
+                        className="text-slate-400 hover:text-red-600 text-sm font-semibold"
+                      >
+                        {t('common.remove')}
+                      </button>
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
@@ -118,7 +124,7 @@ export default function PropertyDetail() {
         )}
       </Card>
 
-      {showModal && (
+      {showModal && canManageTenants && (
         <AddTenantModal
           propertyId={propId}
           onClose={() => setShowModal(false)}

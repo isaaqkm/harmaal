@@ -10,16 +10,43 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
+from urllib.parse import urlsplit
 
 import bcrypt as _bcrypt
 import jwt as _jwt
 import pyotp
-from fastapi import Depends, HTTPException, status
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from fastapi import Depends, HTTPException, Request, status
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from api.config import settings
+from api.db import get_session
+from api.models.orm import Role, User
 
-bearer_scheme = HTTPBearer(auto_error=True)
+SESSION_COOKIE = "harmaal_session"
+
+
+def _is_trusted_origin(request: Request, origin: str | None) -> bool:
+    if origin is None:
+        return False
+    if origin in settings.cors_origins_list:
+        return True
+    try:
+        parsed_origin = urlsplit(origin)
+    except ValueError:
+        return False
+    request_host = request.headers.get("host", "").lower()
+    forwarded_scheme = request.headers.get("x-forwarded-proto", "").split(",", 1)[0].strip()
+    request_scheme = forwarded_scheme or request.url.scheme
+    return (
+        parsed_origin.scheme == request_scheme
+        and parsed_origin.netloc.lower() == request_host
+        and parsed_origin.path == ""
+        and not parsed_origin.query
+        and not parsed_origin.fragment
+    )
+
 
 # ---------------------------------------------------------------------------
 # Password helpers
@@ -55,6 +82,7 @@ def create_access_token(
     permissions: list[str],
     *,
     must_change_password: bool = False,
+    session_version: int = 0,
 ) -> str:
     expire = datetime.now(UTC) + timedelta(hours=settings.jwt_expire_hours)
     payload: dict = {
@@ -63,6 +91,7 @@ def create_access_token(
         "role": role,
         "permissions": permissions,
         "must_change_password": must_change_password,
+        "session_version": session_version,
         "exp": expire,
     }
     return _jwt.encode(payload, settings.jwt_secret, algorithm="HS256")
@@ -107,52 +136,70 @@ class TokenData:
 
 
 async def get_current_user(
-    credentials: Annotated[HTTPAuthorizationCredentials, Depends(bearer_scheme)],
+    request: Request,
+    session: Annotated[AsyncSession, Depends(get_session)],
 ) -> TokenData:
-    """Validate a full access token. Rejects MFA-stage tokens."""
+    """Validate a session cookie or API bearer token and load current RBAC."""
+    authorization = request.headers.get("authorization", "")
+    scheme, _, value = authorization.partition(" ")
+    token = value if scheme.lower() == "bearer" and value else None
+    cookie_token = request.cookies.get(SESSION_COOKIE)
+    if token is None and cookie_token:
+        token = cookie_token
+        if request.method not in {"GET", "HEAD", "OPTIONS"}:
+            origin = request.headers.get("origin")
+            if not _is_trusted_origin(request, origin):
+                raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid request origin")
+    if not token:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Not authenticated",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
     try:
-        payload = decode_token(credentials.credentials)
+        payload = decode_token(token)
         if payload.get("type") == "mfa":
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Invalid or expired token",
                 headers={"WWW-Authenticate": "Bearer"},
             )
-        return TokenData(
-            sub=payload["sub"],
-            email=payload["email"],
-            role=payload.get("role", "tenant"),
-            permissions=payload.get("permissions", []),
-            must_change_password=payload.get("must_change_password", False),
-        )
-    except (_jwt.PyJWTError, KeyError) as exc:
+        user_id = int(payload["sub"])
+    except (_jwt.PyJWTError, KeyError, TypeError, ValueError) as exc:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or expired token",
             headers={"WWW-Authenticate": "Bearer"},
         ) from exc
+    user = (
+        await session.execute(
+            select(User)
+            .options(selectinload(User.roles).selectinload(Role.permissions))
+            .where(User.id == user_id)
+        )
+    ).scalar_one_or_none()
+    if user is None or not user.is_active or payload.get("session_version", 0) != user.session_version:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired token",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    return TokenData(
+        sub=str(user.id),
+        email=user.email,
+        role=user.role,
+        permissions=user.permission_names,
+        must_change_password=user.must_change_password,
+    )
 
 
 async def get_setup_or_current(
-    credentials: Annotated[HTTPAuthorizationCredentials, Depends(bearer_scheme)],
+    request: Request,
+    session: Annotated[AsyncSession, Depends(get_session)],
 ) -> TokenData:
-    """Accept either a full token OR an MFA-stage token — used by TOTP setup so a
-    user can configure 2FA while only holding the short-lived challenge token."""
-    try:
-        payload = decode_token(credentials.credentials)
-        return TokenData(
-            sub=payload["sub"],
-            email=payload["email"],
-            role=payload.get("role", "tenant"),
-            permissions=payload.get("permissions", []),
-            must_change_password=payload.get("must_change_password", False),
-        )
-    except (_jwt.PyJWTError, KeyError) as exc:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid or expired token",
-            headers={"WWW-Authenticate": "Bearer"},
-        ) from exc
+    """TOTP enrollment requires a fully authenticated session."""
+    return await get_current_user(request, session)
 
 
 # ---------------------------------------------------------------------------

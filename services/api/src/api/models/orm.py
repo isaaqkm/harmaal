@@ -4,15 +4,30 @@ The ``User`` table is the single, unified identity store (admins, owners, and
 tenants all live here, distinguished by ``role`` plus fine-grained RBAC via
 ``roles``/``permissions``). It carries the auth/2FA/lockout columns ported from
 avis_tools' ``admin_users``, trimmed to the Core scope (no email-2FA / reset /
-expiry columns). Property/Tenant/Payment are the original harmaal business
+expiry columns). Password resets, email delivery, and audit records are stored
+in dedicated tables. Property/Tenant/Payment are the original harmaal business
 entities, now async.
 """
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 
-from sqlalchemy import Boolean, Column, DateTime, Float, ForeignKey, Integer, String, Table, func
+from sqlalchemy import (
+    Boolean,
+    Column,
+    DateTime,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    Numeric,
+    String,
+    Table,
+    Text,
+    func,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from api.db import Base
@@ -67,6 +82,7 @@ class User(Base):
     # Password policy
     must_change_password: Mapped[bool] = mapped_column(Boolean, default=False)
     is_otp: Mapped[bool] = mapped_column(Boolean, default=False)
+    session_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     password_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     # TOTP 2FA (Core scope: secret stored plaintext; harden with pgcrypto later)
@@ -136,11 +152,16 @@ class Payment(Base):
     """
 
     __tablename__ = "payments"
+    __table_args__ = (Index("uq_payments_billing_key", "billing_key", unique=True),)
 
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
     amount: Mapped[float] = mapped_column(Float)
+    amount_paid: Mapped[float] = mapped_column(Float, default=0, server_default="0")
     period: Mapped[str] = mapped_column(String(7), default="")  # YYYY-MM
     due_date: Mapped[str] = mapped_column(String, default="")  # YYYY-MM-DD
+    charge_type: Mapped[str] = mapped_column(String(24), default="rent", server_default="rent")
+    description: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    billing_key: Mapped[str | None] = mapped_column(String(100), nullable=True)
     paid_date: Mapped[str | None] = mapped_column(String, nullable=True)
     status: Mapped[str] = mapped_column(String(10), default="pending")  # pending|paid
     method: Mapped[str | None] = mapped_column(String(20), nullable=True)
@@ -151,6 +172,79 @@ class Payment(Base):
     tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"))
 
     tenant: Mapped[Tenant] = relationship(back_populates="payments")
+
+
+class WaafiPayAttempt(Base):
+    __tablename__ = "waafipay_attempts"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    charge_id: Mapped[int] = mapped_column(ForeignKey("payments.id", ondelete="CASCADE"), index=True)
+    reference_id: Mapped[str] = mapped_column(String(50), index=True, unique=True)
+    callback_token: Mapped[str] = mapped_column(String(64), unique=True)
+    amount: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    amount_refunded: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal(0), server_default="0")
+    status: Mapped[str] = mapped_column(String(20), default="pending")
+    checkout_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    order_id: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    transaction_id: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    expires_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(UTC) + timedelta(minutes=30),
+    )
+
+
+class WaafiPayWebhookEvent(Base):
+    __tablename__ = "waafipay_webhook_events"
+
+    event_id: Mapped[str] = mapped_column(String(100), primary_key=True)
+    attempt_id: Mapped[int] = mapped_column(
+        ForeignKey("waafipay_attempts.id", ondelete="CASCADE"), index=True
+    )
+    event_type: Mapped[str] = mapped_column(String(30))
+    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class PasswordResetToken(Base):
+    __tablename__ = "password_reset_tokens"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class EmailOutbox(Base):
+    __tablename__ = "email_outbox"
+    __table_args__ = (Index("uq_email_outbox_notification_key", "notification_key", unique=True),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    recipient: Mapped[str] = mapped_column(String(255))
+    subject: Mapped[str] = mapped_column(String(200))
+    body: Mapped[str] = mapped_column(Text)
+    notification_key: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    status: Mapped[str] = mapped_column(String(15), default="pending", server_default="pending")
+    attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class AuditLog(Base):
+    __tablename__ = "audit_logs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    actor_user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    action: Mapped[str] = mapped_column(String(80), index=True)
+    entity_type: Mapped[str] = mapped_column(String(40), index=True)
+    entity_id: Mapped[str] = mapped_column(String(80))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), index=True
+    )
 
 
 class Expense(Base):

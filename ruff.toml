@@ -7,6 +7,7 @@ select = ["ALL"]
 ignore = [
   "ANN",      # type-annotation completeness (we annotate pragmatically)
   "D",        # docstring conventions
+  "CPY",      # repository does not currently define a project copyright header
   "EM101",    # exception must not use a string literal
   "EM102",    # exception must not use an f-string literal
   "TRY003",   # long messages in raise
@@ -17,6 +18,7 @@ ignore = [
   "TD003",    # missing TODO issue link
   "FIX002",   # line contains TODO
   "PLR0913",  # too many arguments (endpoints take several deps)
+  "PLR0917",  # data-builder helpers and long positional tuples
   "PLR2004",  # magic value in comparison
   "RUF012",   # mutable class attrs need ClassVar
   "B008",     # function call in default arg (FastAPI Depends pattern)

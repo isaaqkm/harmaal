@@ -22,6 +22,7 @@ from api.routers import (
     dashboards,
     finance,
     invoices,
+    payments,
     properties,
     rent,
     tenants,
@@ -35,12 +36,10 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     if settings.auto_create_tables:
         async with engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
-    async with AsyncSessionFactory() as session:
-        await seed(session)
-    # First-boot demo data so a fresh checkout has working staff/tenant logins,
-    # not just the root admin. Skipped in production and once data exists.
-    if settings.seed_demo_data and settings.environment != "production":
-        await seed_demo_if_empty()
+        async with AsyncSessionFactory() as session:
+            await seed(session)
+        if settings.seed_demo_data and settings.environment != "production":
+            await seed_demo_if_empty()
     yield
 
 
@@ -69,6 +68,7 @@ app.include_router(auth.router)
 app.include_router(properties.router)
 app.include_router(tenants.router)
 app.include_router(rent.router)
+app.include_router(payments.router)
 app.include_router(work_orders.router)
 app.include_router(dashboards.router)
 app.include_router(finance.router)

@@ -27,7 +27,7 @@ ADMIN_PW = "changeme"
 async def _admin_token(client) -> str:
     r = await client.post("/auth/login", json={"email": ADMIN_EMAIL, "password": ADMIN_PW})
     assert r.status_code == 200, f"Admin login failed: {r.text}"
-    return r.json()["access_token"]
+    return r.cookies["harmaal_session"]
 
 
 async def _create_staff(client, token: str, email: str, role: str, **extra) -> object:
@@ -46,7 +46,7 @@ async def _manager_token(client, admin_token: str, email: str = "mgr@harmaal.io"
     otp = r.json()["generated_otp"]
     r2 = await client.post("/auth/login", json={"email": email, "password": otp})
     assert r2.status_code == 200, f"Manager login failed: {r2.text}"
-    return r2.json()["access_token"]
+    return r2.cookies["harmaal_session"]
 
 
 async def _create_property(client, token: str) -> int:
@@ -192,7 +192,7 @@ async def test_list_users_admin_sees_all_roles(client):
     r = await client.get("/auth/users", headers={"Authorization": f"Bearer {admin_token}"})
     assert r.status_code == 200
     roles = {u["role"] for u in r.json()}
-    assert "admin" in roles   # root admin always present
+    assert "admin" in roles  # root admin always present
     assert "manager" in roles
     assert "owner" in roles
 
@@ -221,7 +221,7 @@ async def test_list_users_requires_manage_staff_permission(client):
     assert r_reg.status_code == 201
     token = (
         await client.post("/auth/login", json={"email": "plain_t@harmaal.io", "password": GOOD_PW})
-    ).json()["access_token"]
+    ).cookies["harmaal_session"]
     r = await client.get("/auth/users", headers={"Authorization": f"Bearer {token}"})
     assert r.status_code == 403
 
@@ -380,7 +380,7 @@ async def test_tenant_add_requires_manage_tenants_permission(client):
     )
     token = (
         await client.post("/auth/login", json={"email": "portal_t@harmaal.io", "password": GOOD_PW})
-    ).json()["access_token"]
+    ).cookies["harmaal_session"]
 
     r = await client.post(
         f"/properties/{prop_id}/tenants/",

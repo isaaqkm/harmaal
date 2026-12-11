@@ -37,7 +37,6 @@ const mockCreateUser = vi.mocked(dataApi.createUser);
 // manager/maintenance; plain managers may assign only maintenance.
 function setActor(permissions: string[]) {
   useAuthStore.setState({
-    token: 'test-token',
     user: {
       id: 99,
       email: 'actor@harmaal.io',
@@ -88,7 +87,7 @@ afterEach(() => {
   cleanup();
   vi.clearAllMocks();
   useLangStore.setState({ lang: DEFAULT_LANG });
-  useAuthStore.setState({ token: null, user: null });
+  useAuthStore.setState({ user: null });
   localStorage.clear();
 });
 

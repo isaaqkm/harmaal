@@ -10,7 +10,7 @@ import {
 } from './auth/authApi';
 
 export default function SecuritySettings() {
-  const { token, user, setSession } = useAuthStore();
+  const { user, setSession } = useAuthStore();
   const [mode, setMode] = useState<'idle' | 'enrolling' | 'disabling'>('idle');
   const [secret, setSecret] = useState('');
   const [qrUri, setQrUri] = useState('');
@@ -21,9 +21,8 @@ export default function SecuritySettings() {
   const [loading, setLoading] = useState(false);
 
   const refreshUser = async () => {
-    if (!token) return;
     const me = await getMe();
-    setSession(token, me);
+    setSession(me);
   };
 
   const startEnroll = async () => {

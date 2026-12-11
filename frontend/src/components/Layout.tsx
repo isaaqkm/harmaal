@@ -4,6 +4,7 @@ import { NavLink, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../authStore';
 import { useT, type MessageKey } from '../i18n';
 import { LanguageSwitcher } from './LanguageSwitcher';
+import { logout } from '../auth/authApi';
 
 interface LayoutProps {
   children: ReactNode;
@@ -40,8 +41,8 @@ const STAFF_NAV: NavSection[] = [
   {
     headingKey: 'nav.section.portfolio',
     items: [
-      { to: '/properties', labelKey: 'nav.properties', icon: '🏢', permission: 'manage_properties' },
-      { to: '/financials', labelKey: 'nav.financials', icon: '💰', permission: 'manage_tenants' },
+      { to: '/properties', labelKey: 'nav.properties', icon: '🏢', permission: 'view_properties' },
+      { to: '/financials', labelKey: 'nav.financials', icon: '💰', permission: 'view_tenants' },
       { to: '/work-orders', labelKey: 'nav.maintenance', icon: '🔧', permission: 'manage_maintenance' },
     ],
   },
@@ -54,6 +55,7 @@ const STAFF_NAV: NavSection[] = [
     items: [
       { to: '/employees', labelKey: 'nav.employees', icon: '🧑‍💼', permission: 'manage_staff' },
       { to: '/people', labelKey: 'nav.people', icon: '👥', permission: 'admin' },
+      { to: '/audit', labelKey: 'nav.audit', icon: '📋', permission: 'admin' },
     ],
   },
   {
@@ -110,12 +112,18 @@ export default function Layout({ children }: LayoutProps): ReactElement {
     }))
     .filter((section) => section.items.length > 0);
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     // Capture the role before clearing the session so residents return to their
     // own sign-in page rather than the staff/management login.
     const loginPath = role === 'tenant' ? '/tenant-login' : '/login';
-    clearSession();
-    navigate(loginPath);
+    try {
+      await logout();
+    } catch {
+      window.alert('Could not confirm sign-out with the server. Your browser session may remain active.');
+    } finally {
+      clearSession();
+      navigate(loginPath);
+    }
   };
 
   const sidebar = (

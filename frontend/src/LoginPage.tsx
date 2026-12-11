@@ -25,11 +25,20 @@ export default function LoginPage({ tenant = false }: LoginPageProps): ReactElem
   const setSession = useAuthStore((s) => s.setSession);
 
   const finish = (result: LoginResult) => {
-    if (!result.access_token || !result.user) {
+    if (!result.user) {
       setError(t('login.unexpected'));
       return;
     }
-    setSession(result.access_token, result.user);
+    const role = result.user.role;
+    if (tenant && role !== 'tenant') {
+      setError('This account is for the management portal, not the tenant portal.');
+      return;
+    }
+    if (!tenant && role === 'tenant') {
+      setError('Resident accounts must sign in through the tenant portal.');
+      return;
+    }
+    setSession(result.user);
     // Route by the account's actual role (authoritative), not the selected tab.
     if (result.must_change_password) {
       navigate('/change-password');
@@ -160,6 +169,11 @@ export default function LoginPage({ tenant = false }: LoginPageProps): ReactElem
             >
               {loading ? t('login.signingIn') : t('login.signIn')}
             </button>
+            <div className="text-right text-sm">
+              <Link to="/forgot-password" className="font-semibold text-blue-600 hover:underline">
+                {t('login.forgotPassword')}
+              </Link>
+            </div>
           </form>
         ) : (
           <form onSubmit={handleVerify} className="space-y-6">

@@ -17,6 +17,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.db import get_session
+from api.internal.audit import record_audit
 from api.internal.auth import RequirePermission, TokenData
 from api.models.orm import Expense, Payment, Property, WorkOrder
 from api.models.schemas import ExpenseCreate, ExpenseResponse, MonthlyFinancials
@@ -72,12 +73,12 @@ async def monthly_financials(
     out: list[MonthlyFinancials] = []
     for period in periods:
         p_rows = [p for p in payments if p.period == period]
-        paid = [p for p in p_rows if p.status == "paid"]
+        paid = [p for p in p_rows if p.amount_paid > 0]
         cash_paid = [p for p in paid if (p.method or "").lower() == "cash"]
 
         due = sum(p.amount for p in p_rows)
-        collected = sum(p.amount for p in paid)
-        cash_collected = sum(p.amount for p in cash_paid)
+        collected = sum(p.amount_paid for p in paid)
+        cash_collected = sum(p.amount_paid for p in cash_paid)
         cash_deposited = sum(p.amount for p in cash_paid if p.deposited)
 
         # Cash spent = manual cash expenses this period + cash-settled maintenance
@@ -95,7 +96,7 @@ async def monthly_financials(
                 period=period,
                 due=round(due, 2),
                 collected=round(collected, 2),
-                outstanding=round(due - collected, 2),
+                outstanding=round(sum(max(0, p.amount - p.amount_paid) for p in p_rows), 2),
                 cash_collected=round(cash_collected, 2),
                 cash_deposited=round(cash_deposited, 2),
                 cash_spent_on_expenses=round(cash_spent, 2),
@@ -164,6 +165,14 @@ async def create_expense(
         created_by=current.user_id,
     )
     session.add(expense)
+    await session.flush()
+    record_audit(
+        session,
+        actor_user_id=current.user_id,
+        action="expense_created",
+        entity_type="expense",
+        entity_id=expense.id,
+    )
     await session.commit()
     await session.refresh(expense, attribute_names=["property"])
     return _expense_response(expense)
@@ -172,12 +181,19 @@ async def create_expense(
 @router.delete("/expenses/{expense_id}", status_code=204)
 async def delete_expense(
     expense_id: int,
-    _: ManageTenants,
+    current: ManageTenants,
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> Response:
     expense = (await session.execute(select(Expense).where(Expense.id == expense_id))).scalar_one_or_none()
     if not expense:
         raise HTTPException(status_code=404, detail="Expense not found")
+    record_audit(
+        session,
+        actor_user_id=current.user_id,
+        action="expense_deleted",
+        entity_type="expense",
+        entity_id=expense.id,
+    )
     await session.delete(expense)
     await session.commit()
     return Response(status_code=204)

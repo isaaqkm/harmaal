@@ -3,7 +3,6 @@ import type { AuthUser } from '../authStore';
 
 export interface LoginResult {
   status: 'ok' | 'mfa_required';
-  access_token?: string;
   mfa_token?: string;
   user?: AuthUser;
   must_change_password?: boolean;
@@ -16,6 +15,23 @@ export async function login(email: string, password: string): Promise<LoginResul
 
 export async function verify2fa(mfaToken: string, code: string): Promise<LoginResult> {
   const { data } = await api.post<LoginResult>('/auth/verify-2fa', { mfa_token: mfaToken, code });
+  return data;
+}
+
+export async function logout(): Promise<void> {
+  await api.post('/auth/logout');
+}
+
+export async function requestPasswordReset(email: string): Promise<{ message: string }> {
+  const { data } = await api.post<{ message: string }>('/auth/forgot-password', { email });
+  return data;
+}
+
+export async function resetPassword(token: string, newPassword: string): Promise<{ message: string }> {
+  const { data } = await api.post<{ message: string }>('/auth/reset-password', {
+    token,
+    new_password: newPassword,
+  });
   return data;
 }
 

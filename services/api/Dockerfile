@@ -1,7 +1,7 @@
 # Harmaal API — async FastAPI on Python 3.12
 # NOTE: build context is the REPO ROOT (see docker-compose.yml) so we can copy
 # both services/api and the shared/ migrations tree.
-FROM python:3.12-slim
+FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
 
 WORKDIR /app
 

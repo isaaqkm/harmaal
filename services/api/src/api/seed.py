@@ -21,6 +21,8 @@ PERMISSIONS: dict[str, str] = {
     "manage_staff": "Create and manage staff employees (non-admin roles)",
     "manage_properties": "Create, update, and delete properties",
     "manage_tenants": "Manage tenants and collect rent",
+    "view_properties": "View property portfolio",
+    "view_tenants": "View tenants and rent ledger",
     "view_business": "View business intelligence summary",
     "manage_maintenance": "View and update maintenance work orders",
 }
@@ -35,6 +37,8 @@ ROLES: dict[str, list[str]] = {
         "manage_staff",
         "manage_properties",
         "manage_tenants",
+        "view_properties",
+        "view_tenants",
         "view_business",
         "manage_maintenance",
     ],
@@ -42,11 +46,13 @@ ROLES: dict[str, list[str]] = {
         "manage_staff",
         "manage_properties",
         "manage_tenants",
+        "view_properties",
+        "view_tenants",
         "view_business",
         "manage_maintenance",
     ],
     "maintenance": ["manage_maintenance"],
-    "owner": ["manage_properties", "manage_tenants", "view_business"],
+    "owner": ["view_properties", "view_tenants", "view_business"],
     "tenant": [],
 }
 

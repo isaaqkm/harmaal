@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from './authStore';
-import { changePassword, errorMessage } from './auth/authApi';
+import { changePassword, errorMessage, getMe } from './auth/authApi';
 
 export default function ChangePassword() {
   const [currentPassword, setCurrentPassword] = useState('');
@@ -10,7 +10,7 @@ export default function ChangePassword() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
-  const clearSession = useAuthStore((s) => s.clearSession);
+  const setSession = useAuthStore((s) => s.setSession);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -22,9 +22,8 @@ export default function ChangePassword() {
     setLoading(true);
     try {
       await changePassword(currentPassword, newPassword);
-      // Token still carries the old must_change_password flag — re-authenticate.
-      clearSession();
-      navigate('/login');
+      setSession(await getMe());
+      navigate('/dashboard');
     } catch (err) {
       setError(errorMessage(err, 'Could not change password.'));
     } finally {

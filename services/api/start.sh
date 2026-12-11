@@ -1,9 +1,14 @@
 #!/usr/bin/env bash
 set -e
 
-# Apply database migrations, then launch the API.
-echo "Running database migrations..."
-alembic -c /shared/migrations/alembic.ini upgrade head
+# The Compose migration service applies schema changes before this container starts.
+echo "Initializing roles, root account, and development demo data..."
+python -m api.bootstrap
 
-echo "Starting Harmaal API on :8000..."
-exec uvicorn api.main:app --host 0.0.0.0 --port 8000
+echo "Starting Harmaal API with Gunicorn and Uvicorn workers on :8000..."
+exec gunicorn api.main:app \
+  --worker-class uvicorn.workers.UvicornWorker \
+  --workers "${WEB_CONCURRENCY:-2}" \
+  --bind 0.0.0.0:8000 \
+  --access-logfile - \
+  --error-logfile -

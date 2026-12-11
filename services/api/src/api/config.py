@@ -7,6 +7,8 @@ DATABASE_URL). See .env.example at the repo root for the full key list.
 
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -34,6 +36,27 @@ class Settings(BaseSettings):
     seed_demo_data: bool = True
     frontend_url: str = "http://localhost:5173"
     cors_origins: str = "http://localhost:5173"
+
+    # --- WaafiPay hosted checkout (disabled unless explicitly configured) ---
+    waafipay_enabled: bool = False
+    waafipay_environment: Literal["sandbox", "production"] = "sandbox"
+    waafipay_api_url: str = "https://sandbox.waafipay.com/asm"
+    waafipay_hpp_host: str = "sandbox.waafipay.com"
+    waafipay_checkout_timeout_minutes: int = 30
+    waafipay_merchant_uid: str = ""
+    waafipay_store_id: str = ""
+    waafipay_hpp_key: str = ""
+    waafipay_webhook_secret: str = ""
+    waafipay_public_url: str = ""
+
+    # --- SMTP email (disabled until a mail server is configured) ---
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_username: str = ""
+    smtp_password: str = ""
+    smtp_from_email: str = ""
+    smtp_starttls: bool = True
+    smtp_ssl: bool = False
 
     # --- Auth / JWT ---
     jwt_secret: str = "CHANGE_ME_IN_PRODUCTION_at_least_32_chars_xx"

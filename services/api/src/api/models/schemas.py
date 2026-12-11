@@ -7,7 +7,9 @@ the boundary (ported convention from avis_tools). Response models use
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
+from decimal import Decimal
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -65,6 +67,35 @@ class VerifyMFARequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     mfa_token: str
     code: str
+
+
+class ForgotPasswordRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    email: str
+
+    @field_validator("email")
+    @classmethod
+    def email_valid(cls, value: str) -> str:
+        value = value.strip().lower()
+        if "@" not in value or "." not in value.split("@")[-1]:
+            raise ValueError("Invalid email address")
+        return value
+
+
+class ResetPasswordRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    token: str = Field(min_length=20, max_length=200)
+    new_password: str
+
+    @field_validator("new_password")
+    @classmethod
+    def password_strength(cls, value: str) -> str:
+        validate_password_strength(value)
+        return value
+
+
+class PasswordResetResponse(BaseModel):
+    message: str
 
 
 class ChangePasswordRequest(BaseModel):
@@ -162,11 +193,19 @@ class UserResponse(BaseModel):
 
 class LoginResponse(BaseModel):
     status: str = "ok"  # "ok" | "mfa_required"
-    access_token: str | None = None
     mfa_token: str | None = None
-    token_type: str = "bearer"
     user: UserResponse | None = None
     must_change_password: bool = False
+
+
+class AuditLogResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    actor_user_id: int | None = None
+    action: str
+    entity_type: str
+    entity_id: str
+    created_at: datetime
 
 
 class CreateUserResponse(BaseModel):
@@ -186,8 +225,11 @@ class PaymentResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: int
     amount: float
+    amount_paid: float = 0
     period: str
     due_date: str
+    charge_type: str = "rent"
+    description: str | None = None
     paid_date: str | None = None
     status: str
     method: str | None = None
@@ -196,10 +238,39 @@ class PaymentResponse(BaseModel):
     tenant_id: int
 
 
+class CheckoutResponse(BaseModel):
+    checkout_url: str
+    status: str
+
+
+class PaymentAvailability(BaseModel):
+    available: bool
+
+
+class ReleaseCheckoutRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    confirmed_unpaid: Literal[True]
+
+
+class ReleaseCheckoutResponse(BaseModel):
+    charge_id: int
+    released_attempts: int
+
+
 class RecordPaymentRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     method: str | None = "cash"
     paid_date: str | None = None  # defaults to today on the server
+
+
+class ChargeCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    tenant_id: int = Field(gt=0)
+    amount: Decimal = Field(gt=0, decimal_places=2)
+    period: str = Field(pattern=r"^\d{4}-(0[1-9]|1[0-2])$")
+    due_date: date
+    charge_type: Literal["rent", "prorated_rent", "deposit", "late_fee", "adjustment"]
+    description: str = Field(min_length=1, max_length=200)
 
 
 class DepositRequest(BaseModel):
@@ -221,13 +292,17 @@ class ChargeRow(BaseModel):
     property_id: int | None = None
     property_address: str | None = None
     amount: float
+    amount_paid: float = 0
     period: str
     due_date: str
+    charge_type: str = "rent"
+    description: str | None = None
     paid_date: str | None = None
     status: str  # pending | paid | overdue (derived)
     method: str | None = None
     deposited: bool = False
     deposited_date: str | None = None
+    checkout_pending: bool = False
 
 
 # --- Expenses & cash reporting ---

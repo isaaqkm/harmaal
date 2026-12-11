@@ -1,10 +1,10 @@
 import { Navigate } from 'react-router-dom';
+import { useAuthStore } from '../authStore';
+import type { ReactElement } from 'react';
 
-export default function PrivateRoute({ children }: { children: JSX.Element }) {
-  const token = localStorage.getItem('token');
-
-  // The bouncer logic: If no token, redirect to login
-  if (!token) {
+export default function PrivateRoute({ children }: { children: ReactElement }) {
+  const isAuthenticated = useAuthStore((state) => state.isAuthenticated());
+  if (!isAuthenticated) {
     return <Navigate to="/login" replace />;
   }
 

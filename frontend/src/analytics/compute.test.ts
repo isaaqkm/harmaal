@@ -26,6 +26,8 @@ const charge = (over: Partial<ChargeRow>): ChargeRow => ({
   unit_label: 'A-1',
   property_address: '1 Main St',
   amount: 500,
+  amount_paid: 0,
+  charge_type: 'rent',
   period: '2026-01',
   due_date: '2026-01-05',
   paid_date: null,
@@ -33,6 +35,7 @@ const charge = (over: Partial<ChargeRow>): ChargeRow => ({
   method: null,
   deposited: false,
   deposited_date: null,
+  checkout_pending: false,
   ...over,
 });
 
